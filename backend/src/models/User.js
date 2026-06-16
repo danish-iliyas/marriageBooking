@@ -17,6 +17,10 @@ const userSchema = new mongoose.Schema(
       trim: true,
       lowercase: true,
     },
+    password: {
+      type: String,
+      select: false, // never return password in queries by default
+    },
     profilePic: {
       type: String,
       default: '',

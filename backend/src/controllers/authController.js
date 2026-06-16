@@ -1,4 +1,5 @@
 import jwt from 'jsonwebtoken';
+import bcrypt from 'bcryptjs';
 import User from '../models/User.js';
 import Role from '../models/Role.js';
 import Otp from '../models/Otp.js';
@@ -147,6 +148,63 @@ export const updateProfile = async (req, res, next) => {
     ).populate('role');
 
     res.json({ success: true, user });
+  } catch (error) {
+    next(error);
+  }
+};
+
+// POST /api/auth/admin-login  (email + password for admin panel)
+export const adminLogin = async (req, res, next) => {
+  try {
+    const { email, password } = req.body;
+
+    if (!email || !password) {
+      return res.status(400).json({ success: false, message: 'Email and password are required' });
+    }
+
+    // Find user by email and explicitly select password field
+    const user = await User.findOne({ email: email.toLowerCase() })
+      .select('+password')
+      .populate('role');
+
+    if (!user) {
+      return res.status(401).json({ success: false, message: 'Invalid email or password' });
+    }
+
+    // Check if user has admin role
+    if (user.role?.name !== 'admin') {
+      return res.status(403).json({ success: false, message: 'Access denied. Admin accounts only.' });
+    }
+
+    // Check if password is set
+    if (!user.password) {
+      return res.status(401).json({ success: false, message: 'Password not set. Contact super admin.' });
+    }
+
+    // Verify password
+    const isMatch = await bcrypt.compare(password, user.password);
+    if (!isMatch) {
+      return res.status(401).json({ success: false, message: 'Invalid email or password' });
+    }
+
+    if (!user.isActive) {
+      return res.status(403).json({ success: false, message: 'Account is deactivated' });
+    }
+
+    const token = generateToken(user);
+
+    res.json({
+      success: true,
+      token,
+      user: {
+        id: user._id,
+        name: user.name,
+        mobile: user.mobile,
+        email: user.email,
+        role: user.role.name,
+        profilePic: user.profilePic,
+      },
+    });
   } catch (error) {
     next(error);
   }
